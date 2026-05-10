@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KJV New Testament Reader</title>
+  <style>
+    :root {
+      --bg: #f7f3eb;
+      --card: #fffaf1;
+      --text: #2b241a;
+      --muted: #776b5c;
+      --accent: #6b4f2a;
+      --accent-light: #e5d3b3;
+      --border: #d9c6a6;
+      --danger: #8b2f22;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: Georgia, "Times New Roman", serif;
+      background: radial-gradient(circle at top, #fffaf1 0%, var(--bg) 55%, #eee2ce 100%);
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+      padding: 18px;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 720px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    header {
+      text-align: center;
+      padding: 8px 4px;
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: clamp(1.8rem, 7vw, 3rem);
+      letter-spacing: -0.03em;
+    }
+
+    .subtitle {
+      margin: 0;
+      color: var(--muted);
+      font-family: system-ui, sans-serif;
+      font-size: 0.95rem;
+    }
+
+    .card {
+      background: rgba(255, 250, 241, 0.94);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: clamp(18px, 5vw, 36px);
+      box-shadow: 0 18px 50px rgba(84, 59, 27, 0.12);
+    }
+
+    .reference {
+      font-family: system-ui, sans-serif;
+      font-weight: 700;
+      color: var(--accent);
+      font-size: 1rem;
+      margin-bottom: 18px;
+    }
+
+    .verse {
+      font-size: clamp(1.35rem, 6vw, 2.2rem);
+      line-height: 1.45;
+      margin: 0;
+    }
+
+    .progress, .status {
+      margin-top: 20px;
+      color: var(--muted);
+      font-family: system-ui, sans-serif;
+      font-size: 0.95rem;
+    }
+
+    .status.error { color: var(--danger); }
+
+    .controls {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    button, select, input {
+      font: inherit;
+    }
+
+    button {
+      border: 0;
+      border-radius: 999px;
+      padding: 14px 16px;
+      background: var(--accent);
+      color: white;
+      font-family: system-ui, sans-serif;
+      font-weight: 700;
+      cursor: pointer;
+      min-height: 48px;
+    }
+
+    button.secondary {
+      background: var(--accent-light);
+      color: var(--text);
+    }
+
+    button:disabled {
+      opacity: 0.6;
+      cursor: wait;
+    }
+
+    button:active {
+      transform: translateY(1px);
+    }
+
+    .tools {
+      display: grid;
+      gap: 10px;
+      font-family: system-ui, sans-serif;
+    }
+
+    .tool-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .tool-row.three {
+      grid-template-columns: 1.4fr 0.8fr 1fr;
+    }
+
+    select, input {
+      width: 100%;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      background: #fffdf8;
+      color: var(--text);
+      padding: 12px 14px;
+      min-height: 48px;
+    }
+
+    .small {
+      color: var(--muted);
+      font-size: 0.88rem;
+      line-height: 1.4;
+      margin: 0;
+    }
+
+    .hidden-text .verse span {
+      color: transparent;
+      text-shadow: 0 0 12px rgba(43, 36, 26, 0.42);
+      user-select: none;
+    }
+
+    @media (max-width: 600px) {
+      body { padding: 12px; }
+      .controls, .tool-row, .tool-row.three { grid-template-columns: 1fr; }
+      .card { border-radius: 20px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header>
+      <h1>KJV New Testament Reader</h1>
+      <p class="subtitle">Pick a New Testament book and chapter, then read one verse at a time.</p>
+    </header>
+
+    <section class="card" id="verseCard">
+      <div class="reference" id="reference"></div>
+      <p class="verse"><span id="verseText"></span></p>
+      <div class="progress" id="progress"></div>
+      <div class="status" id="status"></div>
+    </section>
+
+    <section class="controls">
+      <button class="secondary" id="prevBtn">Previous</button>
+      <button id="nextBtn">Next</button>
+      <button class="secondary" id="hideBtn">Hide / Reveal</button>
+      <button class="secondary" id="shuffleBtn">Shuffle</button>
+    </section>
+
+    <section class="tools card">
+      <div class="tool-row three">
+        <select id="bookSelect" aria-label="Choose New Testament book"></select>
+        <select id="chapterSelect" aria-label="Choose chapter"></select>
+        <button id="fetchBtn">Load Chapter</button>
+      </div>
+
+      <div class="tool-row">
+        <input id="jumpInput" type="number" min="1" placeholder="Jump to verse #" />
+        <button class="secondary" id="jumpBtn">Jump</button>
+      </div>
+
+      <p class="small">Uses a free KJV Bible API when online. The page also includes Romans 8 as a fallback if the API is unavailable.</p>
+    </section>
+  </main>
+
+  <script>
+    const newTestament = [
+      ["Matthew", 28], ["Mark", 16], ["Luke", 24], ["John", 21], ["Acts", 28],
+      ["Romans", 16], ["1 Corinthians", 16], ["2 Corinthians", 13], ["Galatians", 6], ["Ephesians", 6],
+      ["Philippians", 4], ["Colossians", 4], ["1 Thessalonians", 5], ["2 Thessalonians", 3],
+      ["1 Timothy", 6], ["2 Timothy", 4], ["Titus", 3], ["Philemon", 1], ["Hebrews", 13],
+      ["James", 5], ["1 Peter", 5], ["2 Peter", 3], ["1 John", 5], ["2 John", 1], ["3 John", 1],
+      ["Jude", 1], ["Revelation", 22]
+    ];
+
+    const fallbackRomans8 = [
+      ["Romans 8:1", "There is therefore now no condemnation to them which are in Christ Jesus, who walk not after the flesh, but after the Spirit."],
+      ["Romans 8:2", "For the law of the Spirit of life in Christ Jesus hath made me free from the law of sin and death."],
+      ["Romans 8:3", "For what the law could not do, in that it was weak through the flesh, God sending his own Son in the likeness of sinful flesh, and for sin, condemned sin in the flesh:"],
+      ["Romans 8:4", "That the righteousness of the law might be fulfilled in us, who walk not after the flesh, but after the Spirit."],
+      ["Romans 8:5", "For they that are after the flesh do mind the things of the flesh; but they that are after the Spirit the things of the Spirit."],
+      ["Romans 8:6", "For to be carnally minded is death; but to be spiritually minded is life and peace."],
+      ["Romans 8:7", "Because the carnal mind is enmity against God: for it is not subject to the law of God, neither indeed can be."],
+      ["Romans 8:8", "So then they that are in the flesh cannot please God."]
+    ];
+
+    let currentPassage = [...fallbackRomans8];
+    let index = Number(localStorage.getItem("kjvReaderIndex")) || 0;
+    let hidden = false;
+
+    const verseCard = document.getElementById("verseCard");
+    const reference = document.getElementById("reference");
+    const verseText = document.getElementById("verseText");
+    const progress = document.getElementById("progress");
+    const status = document.getElementById("status");
+    const bookSelect = document.getElementById("bookSelect");
+    const chapterSelect = document.getElementById("chapterSelect");
+    const jumpInput = document.getElementById("jumpInput");
+    const fetchBtn = document.getElementById("fetchBtn");
+
+    function setupBooks() {
+      bookSelect.innerHTML = newTestament
+        .map(([book]) => `<option value="${book}">${book}</option>`)
+        .join("");
+
+      bookSelect.value = localStorage.getItem("kjvReaderBook") || "Romans";
+      updateChapterDropdown();
+      chapterSelect.value = localStorage.getItem("kjvReaderChapter") || "8";
+    }
+
+    function updateChapterDropdown() {
+      const selected = newTestament.find(([book]) => book === bookSelect.value);
+      const chapterCount = selected ? selected[1] : 1;
+      chapterSelect.innerHTML = "";
+
+      for (let i = 1; i <= chapterCount; i++) {
+        const option = document.createElement("option");
+        option.value = String(i);
+        option.textContent = `Chapter ${i}`;
+        chapterSelect.appendChild(option);
+      }
+    }
+
+    function clampIndex() {
+      if (index < 0) index = currentPassage.length - 1;
+      if (index >= currentPassage.length) index = 0;
+    }
+
+    function setStatus(message, isError = false) {
+      status.textContent = message;
+      status.classList.toggle("error", isError);
+    }
+
+    function render() {
+      clampIndex();
+      const [ref, text] = currentPassage[index];
+      reference.textContent = ref;
+      verseText.textContent = text;
+      progress.textContent = `Verse ${index + 1} of ${currentPassage.length}`;
+      verseCard.classList.toggle("hidden-text", hidden);
+      localStorage.setItem("kjvReaderIndex", index);
+    }
+
+    async function fetchKJVChapter() {
+      const book = bookSelect.value;
+      const chapter = chapterSelect.value;
+      const referenceText = `${book} ${chapter}`;
+
+      fetchBtn.disabled = true;
+      fetchBtn.textContent = "Loading...";
+      setStatus(`Loading ${referenceText}...`);
+
+      try {
+        const encodedReference = encodeURIComponent(referenceText).replaceAll("%20", "+");
+        const url = `https://dailybible.ca/api/${encodedReference}?translation=kjv`;
+        const response = await fetch(url);
+
+        if (!response.ok) throw new Error("API request failed.");
+
+        const data = await response.json();
+        if (!data.verses || !data.verses.length) throw new Error("No verses found.");
+
+        currentPassage = data.verses.map(verse => [
+          `${verse.book_name} ${verse.chapter}:${verse.verse}`,
+          verse.text.replace(/\s+/g, " ").trim()
+        ]);
+
+        index = 0;
+        hidden = false;
+        localStorage.setItem("kjvReaderBook", book);
+        localStorage.setItem("kjvReaderChapter", chapter);
+        render();
+        setStatus(`Loaded ${referenceText}.`);
+      } catch (error) {
+        currentPassage = [...fallbackRomans8];
+        index = 0;
+        hidden = false;
+        render();
+        setStatus("Could not load the chapter online. Showing fallback Romans 8:1-8.", true);
+      } finally {
+        fetchBtn.disabled = false;
+        fetchBtn.textContent = "Load Chapter";
+      }
+    }
+
+    document.getElementById("prevBtn").addEventListener("click", () => {
+      index--;
+      hidden = false;
+      render();
+    });
+
+    document.getElementById("nextBtn").addEventListener("click", () => {
+      index++;
+      hidden = false;
+      render();
+    });
+
+    document.getElementById("hideBtn").addEventListener("click", () => {
+      hidden = !hidden;
+      render();
+    });
+
+    document.getElementById("shuffleBtn").addEventListener("click", () => {
+      for (let i = currentPassage.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [currentPassage[i], currentPassage[j]] = [currentPassage[j], currentPassage[i]];
+      }
+      index = 0;
+      hidden = false;
+      render();
+      setStatus("Shuffled current chapter.");
+    });
+
+    bookSelect.addEventListener("change", () => {
+      updateChapterDropdown();
+    });
+
+    fetchBtn.addEventListener("click", fetchKJVChapter);
+
+    document.getElementById("jumpBtn").addEventListener("click", () => {
+      const target = Number(jumpInput.value);
+      if (!Number.isNaN(target) && target >= 1 && target <= currentPassage.length) {
+        index = target - 1;
+        hidden = false;
+        render();
+      } else {
+        setStatus(`Choose a number from 1 to ${currentPassage.length}.`, true);
+      }
+    });
+
+    document.addEventListener("keydown", (event) => {
+      if (event.target.tagName === "INPUT" || event.target.tagName === "SELECT") return;
+      if (event.key === "ArrowRight") document.getElementById("nextBtn").click();
+      if (event.key === "ArrowLeft") document.getElementById("prevBtn").click();
+      if (event.key === " ") {
+        event.preventDefault();
+        document.getElementById("hideBtn").click();
+      }
+    });
+
+    setupBooks();
+    render();
+    fetchKJVChapter();
+  </script>
+</body>
+</html>
